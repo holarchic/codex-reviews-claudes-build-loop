@@ -5,7 +5,7 @@ updated: YYYY-MM-DD
 
 # Plan: <phase name>
 
-**Status:** planning | reviewing | building | phase-review | landed
+**Status:** drafting | planning | reviewing | building | phase-review | landed
 **Phase-start SHA:** <captured at step 0 when full mode starts>
 **SPEC version:** <before> → <after, set at step 3>
 

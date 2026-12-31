@@ -30,7 +30,7 @@ The harness that measures the loop is a separate project, [do-llm-reviews-improv
 
 - **SPEC.md** — the target project's contract (8 sections).
 - **ARCHITECTURE.md** — the target project's as-built structure.
-- **plans/<phase>.md** — Status (`planning → reviewing → building → phase-review → landed`), phase-start SHA, SPEC changes, open questions, chunk checklist ending in the docs chunk, review verdicts per round, log.
+- **plans/<phase>.md** — Status (`drafting` while a question holds up an unfinished plan, then `planning → reviewing → building → phase-review → landed`), phase-start SHA, SPEC changes, open questions, chunk checklist ending in the docs chunk, review verdicts per round, log.
 - **Verdict block** — `VERDICT: GREEN|YELLOW|RED`, numbered issues with `file:line` and a `Basis:` (the requirement or rubric rule broken), claims/concerns/constraints checked.
 
 ## Approach
