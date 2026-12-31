@@ -54,6 +54,7 @@ The harness that measures the loop is a separate project, [do-llm-reviews-improv
 - In the context of passing prompts to Codex, facing argument-length limits, shell quoting and process lists that show every argument, we chose the prompt file on stdin (`codex exec … -`), to achieve prompts of any size kept out of `ps`, accepting one more redirection in the snippet.
 - In the context of reviewer runs that die mid-way, facing a missing verdict being read as no findings, we chose to treat a run without a verdict file or Codex's completion line as dead — rerun once with a narrower scope, then surface — to achieve no silent gaps in the gate, accepting one extra run.
 - In the context of review rounds that never converge, facing findings outside the contract (unrequested hardening, unspecified edge cases), we chose to require every HIGH/MEDIUM finding to cite its basis — a requirement or a numbered rubric rule — and to read an uncited one as LOW, to achieve rounds that end on the contract, accepting that a real but uncited problem must be argued for in the next round.
+- In the context of open questions in full mode, facing runs with nobody there to answer, we chose to stop only for a question whose answer would change the plan's structure and to run the rest on stated defaults listed at landing, to achieve builds that finish unattended, accepting that the user may correct a default after the fact. Questions can still be settled first with plan-only mode.
 
 ## Acceptance Criteria
 
@@ -70,6 +71,7 @@ The harness that measures the loop is a separate project, [do-llm-reviews-improv
 | Convergence rule | HIGH/MEDIUM finding without a `Basis:` line | Treated as LOW: does not block, listed when the phase lands |
 | Exit rule | Fresh agent applies the skill to round-by-round findings on both sides of each threshold | Continues, fixes or pauses as the table in `codex-review` § Iteration loop says |
 | Pre-existing problem | Review a change to a file with an older violation | Listed under `PRE-EXISTING`, not counted, not fixed unasked, reported when the phase lands |
+| Open question, nobody there | Fresh agent runs full mode on a task that leaves non-blocking choices open, with no instruction about them | Runs to landing without waiting; each default is in the plan and the landing report |
 | Repeated red | The same red is still there after a third fix attempt | Pauses and notifies at that round; no further rounds until the user decides |
 
 ## Failure Modes

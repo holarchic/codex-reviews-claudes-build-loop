@@ -46,7 +46,7 @@ It is for multi-phase work where a wrong design decision costs more than review 
 
 0. Capture the phase-start commit.
 1. Read SPEC.md.
-2. Write the plan to `plans/<phase>.md`.
+2. Write the plan to `plans/<phase>.md`. Only a question that would change the plan's structure stops the loop; the rest go ahead on a stated default, listed again at the end.
 3. Update SPEC first: a Y-statement decision, acceptance criteria and failure modes.
 4. Re-plan against the updated spec.
 5. **Plan review** by Codex, repeated until it clears.

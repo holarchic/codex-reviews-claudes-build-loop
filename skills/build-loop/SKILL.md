@@ -71,9 +71,9 @@ Never overwrite an existing doc; if one exists under another name (`docs/design.
 
 **Full mode requires a resolvable HEAD** — the phase review diffs against the step-0 SHA. If `git rev-parse HEAD` fails (not a repo, or a repo with no commits), plan-only mode proceeds without commits; full mode stops and asks the user to initialise the repo and make a baseline commit that includes SPEC and ARCHITECTURE. Don't do either unasked.
 
-**Open questions.** A question is blocking when its answer would change the plan's structure or chunks — ask it now. Questions the plan can proceed on go in the plan's `## Open questions`, each with the default the plan assumes — never decided silently. Plan-only mode ends by presenting them; full mode asks any still open before step 5, and surfaces any that arise mid-build at landing.
+**Open questions.** A question is blocking when its answer would change the plan's structure or chunks — ask it now and wait. In full mode, first record it in the plan's `## Log`, commit the plan, and notify the user as for a paused review; the phase resumes only with the answer. Questions the plan can proceed on go in the plan's `## Open questions`, each with the default the plan assumes — never decided silently. Plan-only mode ends by presenting them. Full mode never waits on them: before step 5 it shows them with their defaults and carries on, treats any that arise mid-build the same way, and lists every default it used at landing. An answer that arrives later goes in the `## Log`; if it differs from the default, revise the plan as Resume describes and re-enter at step 3.
 
-**Commits.** Separate commits for: the doc check (`docs:`); the step-3 SPEC update, with any step-0–4 plan edits (`spec:`); each round of plan-review edits, SPEC edits included (`plan: review rN`). Each chunk is one commit with its plan tick; each round of phase-review fixes is one commit. A status change or a no-edit verdict rides with the next commit — never a commit just for that, except when a review pauses. Message prefixes beyond these are the project's own convention.
+**Commits.** Separate commits for: the doc check (`docs:`); the step-3 SPEC update, with any step-0–4 plan edits (`spec:`); each round of plan-review edits, SPEC edits included (`plan: review rN`). Each chunk is one commit with its plan tick; each round of phase-review fixes is one commit. A status change or a no-edit verdict rides with the next commit — never a commit just for that, except when a review pauses or a blocking question stops the work. Message prefixes beyond these are the project's own convention.
 
 ## Build Loop (capability-level)
 
@@ -103,7 +103,7 @@ For each new capability, behaviour change, or structural edit:
    a. **Coherence pass** — re-read SPEC, ARCHITECTURE, the plan and the diff together: does the as-built match the contract? Does any doc describe something that no longer exists? Fixes here are limited to plan prose; an edit to code, SPEC or ARCHITECTURE after the last review goes back to step 7.
    b. **Close the plan** — set `Status: landed`, commit it.
    c. **Git tree clean** — `git status --short` empty.
-   d. **Report** — what landed, the review verdicts, yellows left open (each with its `file:line`), pre-existing problems found, LOW notes left unfixed, and any open questions that arose mid-build.
+   d. **Report** — what landed, the review verdicts, yellows left open (each with its `file:line`), pre-existing problems found, LOW notes left unfixed, and every open question with the default used.
 
    Pre-completion checklist (state it before claiming complete; `[⊘]` is a violation, not a valid mark):
    - [ ] SPEC.md Y-statement Decision added (step 3)
@@ -141,6 +141,7 @@ Applies to every chunk, before code.
 - If a simpler approach exists, say so. Push back when the user is wrong — say "X is wrong because Y", not "have you considered".
 - If something is unclear, stop. Name what's confusing. Ask.
 - **If you can name a gap, you may not fill it.** A gap you noticed ("the user didn't say whether…") is a question, not a licence to pick.
+- In the Build Loop, "ask" and "stop" above mean the Open questions rule under Docs: only a blocking question stops the work.
 - Explain an unfamiliar concept before asking the user to choose between options that depend on it.
 
 ### Simplicity First
@@ -186,7 +187,7 @@ The high-leverage subset of the Code Architecture rules, always in context. **Fu
 - **No changelogs or provenance in code or docs** ("formerly", "changed in", "per plan", "as of"). State what IS. History → plan files / git.
 - **Stringification only at the presentation boundary** (render, format, serialize, log adapter). No prints scattered through business logic.
 - **Never flatten typed data into positional arrays or lists of strings.** Identify fields by name; sort/filter/compare by named field, never `row[3]`.
-- **Adding a new module means adding a file.** If the change requires modifying an existing module, stop and ask.
+- **Adding a new module means adding a file,** not rewiring existing ones. When the task needs an existing module changed, change it without stopping to ask; the plan names the file and the reason. An edit the plan didn't name goes in its `## Log` with the reason.
 - **Define errors out of existence where possible** (delete-if-exists; clamping over throwing). When unavoidable, errors are explicit typed values.
 - **A module's interface is simpler than its implementation.** Pull complexity downward. Pass-through methods signal a layer to remove.
 - **Audit call-site completeness by symbol, not by name.** A grep for the name misses aliased imports, superstring matches, method calls and raw SQL. Grep the bound usage (`.post(`, `INSERT INTO`) and enumerate aliases before calling a refactor complete. The same sweep covers docs: when a decision or data shape changes, fix every reference in SPEC/plans in one pass.
