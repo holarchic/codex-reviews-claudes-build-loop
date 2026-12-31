@@ -67,11 +67,14 @@ Never overwrite an existing doc; if one exists under another name (`docs/design.
 
 **Resume.** After resolving the mode, check `plans/` for a plan whose `Status:` is not `landed` — the phase in flight. Never start a second one.
 - **Plan-only mode:** revise that plan within steps 1–2. Capture no SHA. If the revision changes anything, set `Status: planning` — the earlier approval no longer covers it, so the next full run re-enters at step 3 (SPEC, then a fresh plan review counted from round 1) and resumes building at the first unchecked chunk. The recorded SHA stays; ticks stay only on chunks the revision didn't touch. Un-tick every chunk whose requirements changed, and the docs chunk whenever the revision changes implementation or a durable decision.
-- **Full mode:** continue from its status — `planning`: capture the SHA (step 0) if none is recorded, then step 3 · `reviewing`: the step-5 loop, round count from `## Reviews` · `building`: the first unchecked chunk; all checked → step 7 · `phase-review`: the step-7 loop, round count from `## Reviews`. A review the `## Log` records as paused stays paused until the user decides on its open findings (codex-review § Iteration loop, After a pause).
+- **Full mode:** continue from its status — `planning`: capture the SHA (step 0) if none is recorded, then step 3 · `reviewing`: the step-5 loop, round count from `## Reviews` · `building`: the first unchecked chunk; all checked → step 7 · `phase-review`: the step-7 loop, round count from `## Reviews`. First check the `## Log`: an unanswered blocking question keeps the phase stopped until the user answers it, whatever the status. A review the `## Log` records as paused stays paused until the user decides on its open findings (codex-review § Iteration loop, After a pause).
 
 **Full mode requires a resolvable HEAD** — the phase review diffs against the step-0 SHA. If `git rev-parse HEAD` fails (not a repo, or a repo with no commits), plan-only mode proceeds without commits; full mode stops and asks the user to initialise the repo and make a baseline commit that includes SPEC and ARCHITECTURE. Don't do either unasked.
 
-**Open questions.** A question is blocking when its answer would change the plan's structure or chunks — ask it now and wait. In full mode, first record it in the plan's `## Log`, commit the plan, and notify the user as for a paused review; the phase resumes only with the answer. Questions the plan can proceed on go in the plan's `## Open questions`, each with the default the plan assumes — never decided silently. Plan-only mode ends by presenting them. Full mode never waits on them: before step 5 it shows them with their defaults and carries on, treats any that arise mid-build the same way, and lists every default it used at landing. An answer that arrives later goes in the `## Log`; if it differs from the default, revise the plan as Resume describes and re-enter at step 3.
+**Open questions.** A question is blocking when its answer would change the plan's structure or chunks. When unsure, treat it as blocking.
+- **Blocking:** ask it now and wait. In full mode, first save the plan file as far as it goes — phase-start SHA, `Status: planning`, and in `## Log` the unanswered question and the step it interrupted — commit it, and notify the user as for a paused review.
+- **Not blocking:** put it in the plan's `## Open questions` with the default the plan assumes — never decided silently. Plan-only mode ends by presenting these. Full mode never waits on them: before step 5 it shows them with their defaults and carries on. One that arises later is added the same way.
+- **When an answer arrives,** record it in the `## Log`. If it settles a blocking question or differs from the default, the plan changes: set `Status: planning`, revise the plan, un-tick chunks as plan-only mode does under Resume, keep the SHA, and re-enter at step 2 if the plan was unfinished, otherwise at step 3. The plan review starts fresh from round 1.
 
 **Commits.** Separate commits for: the doc check (`docs:`); the step-3 SPEC update, with any step-0–4 plan edits (`spec:`); each round of plan-review edits, SPEC edits included (`plan: review rN`). Each chunk is one commit with its plan tick; each round of phase-review fixes is one commit. A status change or a no-edit verdict rides with the next commit — never a commit just for that, except when a review pauses or a blocking question stops the work. Message prefixes beyond these are the project's own convention.
 
@@ -103,7 +106,7 @@ For each new capability, behaviour change, or structural edit:
    a. **Coherence pass** — re-read SPEC, ARCHITECTURE, the plan and the diff together: does the as-built match the contract? Does any doc describe something that no longer exists? Fixes here are limited to plan prose; an edit to code, SPEC or ARCHITECTURE after the last review goes back to step 7.
    b. **Close the plan** — set `Status: landed`, commit it.
    c. **Git tree clean** — `git status --short` empty.
-   d. **Report** — what landed, the review verdicts, yellows left open (each with its `file:line`), pre-existing problems found, LOW notes left unfixed, and every open question with the default used.
+   d. **Report** — what landed, the review verdicts, yellows left open (each with its `file:line`), pre-existing problems found, LOW notes left unfixed, and every default used for an open question, answered since or not, with any correction.
 
    Pre-completion checklist (state it before claiming complete; `[⊘]` is a violation, not a valid mark):
    - [ ] SPEC.md Y-statement Decision added (step 3)
@@ -140,8 +143,8 @@ Applies to every chunk, before code.
 - Present multiple interpretations when they exist. Never pick silently.
 - If a simpler approach exists, say so. Push back when the user is wrong — say "X is wrong because Y", not "have you considered".
 - If something is unclear, stop. Name what's confusing. Ask.
-- **If you can name a gap, you may not fill it.** A gap you noticed ("the user didn't say whether…") is a question, not a licence to pick.
-- In the Build Loop, "ask" and "stop" above mean the Open questions rule under Docs: only a blocking question stops the work.
+- **If you can name a gap, you may not fill it.** A gap you noticed ("the user didn't say whether…") is a question, not a licence to pick silently.
+- In the Build Loop, the Open questions rule under Docs governs all of this: a blocking question stops the work, and any other goes ahead on a recorded default.
 - Explain an unfamiliar concept before asking the user to choose between options that depend on it.
 
 ### Simplicity First
