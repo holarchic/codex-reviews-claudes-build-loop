@@ -6,8 +6,9 @@ description: "Run Codex CLI as the independent reviewer over code OR plans. Code
 Codex is required: no installed and logged-in Codex, no review — stop and tell the user. Never substitute a Claude reviewer.
 Every prompt: project context + load-bearing claims + specific concerns + bundled rubric + structured verdict format.
 The reviewer is read-only: Codex on the host runs `--sandbox=read-only`; bypass only inside a container.
-Editing in response to a verdict is not "addressed" — re-invoke until GREEN or surface to the user.
-Cap iteration at 5 rounds per pass; surface disagreement, never loop forever.
+Editing in response to a verdict is not "addressed" — re-invoke until the exit rule says continue.
+Open reds never pass. Rounds 1–2 clear everything; from round 3 only reds block. Pause and notify if a red is open at round 6, or when the same red survives three fix attempts.
+Problems the change didn't cause are reported apart and never block.
 Plans reviewed BEFORE execution, code reviewed AFTER implementation.
 
 # Codex Review
@@ -64,6 +65,8 @@ Run the following commands (read-only) and read the output in full before applyi
 <diff-fetch commands for the scope>
 
 <For --uncommitted: "`git ls-files --others` lists untracked files by name only — read each one in full; they are in scope for both passes.">
+
+Base commit: <SHA of the commit the change starts from: `<ref>` for --base, `<sha>^` for --commit, `HEAD` for --uncommitted; "none, all code is new" for a root commit>. Code already there is context, not the subject of this review.
 
 Apply the rubric below. Do not modify any files. Review only.
 ```
@@ -144,6 +147,9 @@ ISSUES:
 
 Every HIGH or MEDIUM issue needs a `Basis:` naming the requirement it breaks (SPEC section or acceptance criterion, plan step, the user's task) or the rubric rule it violates (by name), and how. A HIGH or MEDIUM without one is read as LOW.
 
+PRE-EXISTING:
+<Problems the change neither introduced nor made worse, in the same format as ISSUES with their own numbering, or "None". Check against the base commit named in "What to review". They never affect the VERDICT or SUMMARY. A problem the change caused in code it didn't touch, such as a caller it broke, goes under ISSUES.>
+
 CLAIMS CHECKED:
 1. <claim name> — ✓ verified | ✗ failed | ⚠ partial: <note>
 
@@ -158,7 +164,7 @@ If you can verify a constraint mechanically (read files, rg, git history), use �
 LOW-priority notes (optional):
 - <observation>
 
-Priority: HIGH blocks ship · MEDIUM fix before the phase merges · LOW could defer.
+Priority: HIGH blocks ship · MEDIUM should be fixed, and the builder's exit rule decides whether it can wait · LOW could defer.
 ```
 
 ## Prompt assembly — plan review
@@ -258,7 +264,7 @@ A. <question> — <answer, or "needs operator judgment: <reason>">
 RISKS NOT IN PLAN:
 - <risk> — Mitigation: <suggestion>
 
-Priority: HIGH blocks execution · MEDIUM revise before executing · LOW could defer.
+Priority: HIGH blocks execution · MEDIUM should be revised, and the builder's exit rule decides whether it can wait · LOW could defer.
 ```
 
 ## Rubric profiles
@@ -281,7 +287,7 @@ Apply the prepended rule set to the diff. Flag violations; do NOT flag what the 
 - Theoretical risks requiring unlikely preconditions
 - Defense-in-depth when the primary defense is adequate
 - Style preferences without measurable impact
-- Code in files outside the diff scope
+- Code in files outside the diff scope, unless the diff broke it (such as a caller of a changed function)
 ```
 
 ### Profile B — Architecture (recall)
@@ -296,6 +302,7 @@ Work the prepended rule set as an EXPLICIT CHECKLIST over the full touched modul
 - Do NOT suppress as "style preference without measurable impact" — for architecture, structure IS the measurable impact.
 - A false positive costs a human seconds; a false negative compounds across every future change. When unsure, flag it.
 - In scope: every module the diff touches, read in full. Out-of-diff modules are in scope when a touched module's structure implicates them.
+- Sort by cause: violations the change introduced or made worse go under ISSUES; violations that were already there go under PRE-EXISTING. Still report both.
 ```
 
 ## Invocation
@@ -335,17 +342,53 @@ codex "$CODEX_SANDBOX" -c model_reasoning_effort=high exec --skip-git-repo-check
 
 ## Iteration loop
 
-Code review returns **two verdicts**. The phase is blocked until BOTH are GREEN or have findings addressed.
+Every plan review and code review loops until the **exit rule** says continue, or pauses for the user. Code review returns two verdicts; the exit rule reads both passes together.
+
+**Count the open findings** after each round, from each pass's latest verdict:
+
+- **Red** — a HIGH finding with a `Basis:`, or the problem in the `SUMMARY:` of a pass whose verdict is RED, whether or not it cites a `Basis:`. When they are the same problem, that is one red.
+- **Yellow** — a MEDIUM finding with a `Basis:`.
+- **Not counted** — pre-existing problems (below), LOW findings, HIGH or MEDIUM findings without a `Basis:` (read as LOW), and findings the user has dismissed or accepted as they are. A finding the user wants fixed still counts.
+
+Add the two passes together. Count problems, not mentions: one raised twice, in one pass or across both, counts once at its highest severity. A finding you push back on stays counted until the reviewer drops it, the user dismisses or accepts it, or you prove it pre-existing (below).
+
+**Pre-existing problems.** In a code review, a problem belongs to the change when the change introduced it or made it worse, wherever the cited line sits. Anything else was there before: the reviewer lists it under `PRE-EXISTING`, and it never counts, whatever its severity. List these in the plan file's `## Reviews` for the user and fix one only when the user asks. The base is fixed when the review starts and never moves, even when fixes are committed; a root commit has none, so nothing in it is pre-existing. Later rounds review the original scope plus the review fixes, committed or not, and nothing else. Check the reviewer's sorting against that base. Move an item from `ISSUES` to pre-existing only when you can show the same problem, no smaller, at the base, and record that proof beside it. A `PRE-EXISTING` item the change did cause counts at its severity.
+
+**Exit rule.** The plan review and the phase review each count their own rounds. Every re-review is one round, whether it runs both passes or only one; a pass that didn't run keeps its latest findings in the count.
+
+| After round | Continue as soon as open findings are | Otherwise |
+|---|---|---|
+| 1–2 | no red, no yellow | fix every red and yellow, re-review |
+| 3–5 | no red | fix every red, re-review |
+| 6 | no red | **pause and notify** |
+
+From round 3, fix reds only and leave the yellows listed: every extra fix gives the next round more to read and more to break.
+
+**Same red, three fix attempts:** when a problem still counts as red after a third attempt to fix it, **pause and notify** at that round, whatever the table says. It is the same red when the underlying problem is the same, even if the wording or line has changed. Its attempts keep counting through rounds where it is absent or downgraded, but only a round where it is red pauses. A push-back is not a fix attempt. A red that survives three usually means the design is wrong, not the code.
+
+**Pause and notify:** stop looping. Record in the plan file's `## Log` that the review is paused, the round, each open finding, what was tried, and the decision needed, and commit it — a pause gets its own commit. Then tell the user the same, through a notification tool if the session has one, and end the turn. With no plan file, tell the user only.
+
+**After a pause:** stay paused until the user has decided what caused it:
+
+- a repeated red: every red that used up its three attempts is dismissed, accepted or sent back to be fixed;
+- round 6 or later: every open red is dismissed, accepted or sent back to be fixed.
+
+A partial answer or a bare "continue" leaves it paused: record what was decided in the `## Log` and ask about the rest. Once decided, make every fix the user asked for, plus any the paused round's own row still requires, and re-review. If neither calls for a fix, continue. In a phase review, build-loop step 7 puts a durable ruling in SPEC and re-runs both passes even when nothing else changes; commit it with the fixes so one re-review covers both.
+
+Round numbers carry on, and a red that used up its three attempts and is sent back to be fixed starts again at zero. Every other red keeps its attempts so far. After round 6 every further round uses the round-6 row, so a round that doesn't clear it pauses again even if a red has attempts left.
+
+Working a round:
 
 1. Parse each pass's VERDICT line from its `-o` file. A dead run (see Invocation) has no verdict: rerun it first.
-2. **GREEN** — proceed. **LOW issues never block and never need adjudication, under any verdict**: fix them in a round that will be re-run, or leave them and list them to the user when the phase lands. A change after the final GREEN is a new round.
-3. **YELLOW** — first read each HIGH/MEDIUM issue's `Basis:`. One without a basis is LOW: it doesn't block (step 2). A basis is still a claim: check that the cited requirement or rule actually covers the finding, and push back when it doesn't. Then, for each HIGH/MEDIUM issue: check the `file:line` and the claim. Valid → fix it; a different fix from the one suggested is fine — the re-run grades it. Disagree that it's a problem at all → push back with reasoning and surface the issue + counter-position to the user. Never silently skip.
-4. **RED** — surface immediately. Don't patch in-loop; a design-level error needs the user's judgment.
-5. **Architecture findings don't need a failing test to be blocking.** "Nothing is broken yet" is not a dismissal. Dismiss only with a substantive structural counter-argument, surfaced to the user.
-6. **After fixes you MUST re-invoke.** A fix that changes code or contract (SPEC decisions, criteria, failure modes) re-runs **both** passes — the other pass has to grade the new state even if it was GREEN. Only a fix confined to ARCHITECTURE.md or plan prose re-runs just the pass that raised it. The re-review prompt — plan or code — adds a `## Previous round` section just before the rubric: each prior issue with its disposition (fixed at `file:line`, or pushed back with the reason). Instruct the reviewer to verify each disposition independently, then review fresh — not just check the list. The loop has exactly three exits: (a) GREEN on a re-run, (b) a disagreement the user adjudicated, (c) the round-5 cap surfaced to the user. Proceeding past YELLOW/RED on "I made the edits, so it's resolved" is a process violation — that self-grade is exactly the drift this gate exists to stop.
-7. **Cap at 5 rounds per pass.** Still YELLOW/RED after round 5 → surface remaining issues and disagreements to the user; stop looping.
+2. Read each HIGH/MEDIUM issue's `Basis:`. A basis is still a claim: check that the cited requirement or rule covers the finding, and check the `file:line`. When either is wrong, push back.
+3. Count, then apply the exit rule. Record the counts in the plan file's `## Reviews`, with every open finding: the pass that raised it, severity, `file:line` and the issue. Keep the fix attempts for every red in the list, even one that is absent or downgraded this round. A fresh session must be able to carry on from the plan file alone.
+4. **To continue with yellows open:** list each one, with its `file:line`, in `## Reviews`, and report it to the user when the phase lands. Leave what was reviewed as it is: a change after the last review is a new round. Entries in the plan's `## Reviews`, `## Log`, status and ticks are not such a change, nor are the plan-prose fixes build-loop allows at landing, unless they answer an open finding.
+5. **To fix:** valid finding → fix it, reds first. A different fix from the one suggested is fine; the re-review grades it. Not a problem at all → push back with reasoning, and list the issue and your counter-position for the user. Never silently skip. A push-back needs a re-review only when the exit rule says fix; when it says continue, the disputed yellow is left open and listed like any other.
+6. **LOW issues never block**: fix them in round 1 or 2 when other fixes are being re-reviewed anyway, or leave them and list them when the phase lands.
+7. **Architecture findings don't need a failing test to count.** "Nothing is broken yet" is not a push-back; give a substantive structural counter-argument.
+8. **After fixes you MUST re-invoke.** A fix that changes code or contract (SPEC decisions, criteria, failure modes) re-runs **both** passes — the other pass has to grade the new state even if it was GREEN. When the round has only push-backs and fixes confined to ARCHITECTURE.md or plan prose, re-run every pass that raised one of those findings; the other keeps its latest findings. The re-review prompt — plan or code — adds a `## Previous round` section just before the rubric: each prior issue with its disposition (fixed at `file:line`, pushed back with the reason, or left open). Instruct the reviewer to verify each disposition independently, then review fresh — not just check the list.
 
-The cap exists because reviewer bias drifts toward "acceptable" across rounds, and genuine disagreements need a human. The caller drifts the same way: "edits applied → proceed" feels done but skips the only external check.
+A finding leaves the count only through a re-review, a user ruling, or proof that the same problem was there at the base. Continuing on "I made the edits, so it's resolved" is a process violation — that self-grade is exactly the drift this gate exists to stop.
 
 ## When to invoke
 
@@ -357,4 +400,4 @@ The cap exists because reviewer bias drifts toward "acceptable" across rounds, a
 
 ---
 
-Plan review BEFORE execution; code review AFTER. Structured prompts — load-bearing claims + concerns + bundled rubric. Two passes for code. Re-invoke after fixes. 5-round cap. VERDICT first.
+Plan review BEFORE execution; code review AFTER. Structured prompts — load-bearing claims + concerns + bundled rubric. Two passes for code. Re-invoke after fixes. Exit rule decides; round 6 clears or pauses. VERDICT first.

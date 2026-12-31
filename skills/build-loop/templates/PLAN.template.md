@@ -41,8 +41,12 @@ Each chunk is one atomic commit. `[Step] → verify: [check]`.
 
 ## Reviews
 
-- Plan review r1: <GREEN | YELLOW | RED> — <one-line summary; what changed>
-- Phase review r1: correctness <verdict> · architecture <verdict> — <summary>
+- Plan review r1: <GREEN | YELLOW | RED> · open <n> red, <n> yellow — <one-line summary; what changed>
+- Phase review r1: correctness <verdict> · architecture <verdict> · open <n> red, <n> yellow — <summary>
+- Open after r1: <each red and yellow: pass, severity, `file:line`, issue>
+- Red fix attempts: <each red raised so far: what was tried, n/3>
+- Left open: <each yellow the phase continued with, `file:line` and the issue>
+- Pre-existing, for the user: <each problem the phase didn't cause, severity, `file:line` and the issue>
 
 ## Log
 

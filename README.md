@@ -2,7 +2,7 @@
 
 Spec-first Build Loop for Claude Code: Claude builds, Codex CLI independently reviews the plan and the finished phase.
 
-> **Status:** v0.2.1, October 2026. In daily use, but the rubric and prompts still change. In 83 review-fix commits across three projects, reviews caught 248 code defects the writer's own tests missed, mostly edge cases and error paths ([census](https://github.com/holarchic/do-llm-reviews-improve-code/blob/main/eval/census/SUMMARY.md)). In use, the loop also catches spec drift and missing tests. The controlled replay against Claude alone lives in [do-llm-reviews-improve-code](https://github.com/holarchic/do-llm-reviews-improve-code): v1 avoided +27.5 points more of those defects but failed its feature and regression guards, so its pre-registered verdict is no effect.
+> **Status:** v0.3.0, December 2026. In daily use, but the rubric and prompts still change. In 83 review-fix commits across three projects, reviews caught 248 code defects the writer's own tests missed, mostly edge cases and error paths ([census](https://github.com/holarchic/do-llm-reviews-improve-code/blob/main/eval/census/SUMMARY.md)). In use, the loop also catches spec drift and missing tests. The controlled replay against Claude alone lives in [do-llm-reviews-improve-code](https://github.com/holarchic/do-llm-reviews-improve-code): v1 avoided +27.5 points more of those defects but failed its feature and regression guards, so its pre-registered verdict is no effect. That run used the earlier rule, a cap of 5 rounds.
 
 A first-round architecture verdict from the eval pilot, verbatim apart from a shortened path:
 
@@ -21,7 +21,7 @@ ISSUES:
 
 ## Why
 
-It is for multi-phase work where a wrong design decision costs more than review time. Claude writes the spec and plan before any code. Codex, a reviewer from another model family, then grades the plan and each finished phase against a fixed 40-rule rubric until both come back GREEN.
+It is for multi-phase work where a wrong design decision costs more than review time. Claude writes the spec and plan before any code. Codex, a reviewer from another model family, then grades the plan and each finished phase against a fixed 40-rule rubric until both clear the exit rule below.
 
 **When not to use it**
 
@@ -49,12 +49,20 @@ It is for multi-phase work where a wrong design decision costs more than review 
 2. Write the plan to `plans/<phase>.md`.
 3. Update SPEC first: a Y-statement decision, acceptance criteria and failure modes.
 4. Re-plan against the updated spec.
-5. **Plan review** by Codex, repeated until GREEN.
+5. **Plan review** by Codex, repeated until it clears.
 6. Build in small verified commits. Update ARCHITECTURE and move lasting decisions from the plan into SPEC.
-7. **Phase review** of the whole diff in two passes, repeated until both are GREEN. There are no skip conditions.
+7. **Phase review** of the whole diff in two passes, repeated until both clear. There are no skip conditions.
 8. Coherence pass, mark the plan landed, confirm a clean tree, report.
 
-Editing in response to a finding doesn't resolve it. The loop moves on only when a re-review returns GREEN or you rule on a disagreement, with a cap of 5 rounds.
+Editing in response to a finding doesn't resolve it; only a re-review or your ruling does. After each round the loop counts what the reviewer still has open. A HIGH finding or a RED verdict is a red, and a MEDIUM finding is a yellow. A HIGH or MEDIUM finding that cites no requirement or rule doesn't count.
+
+| After round | Moves on with |
+|---|---|
+| 1–2 | nothing open |
+| 3–5 | no red |
+| 6 | no red, or it pauses and notifies you |
+
+It also pauses and notifies you when the same red survives three attempts to fix it. Any yellow it moves on with is listed in the plan file and the final report. So is any problem the change didn't cause: the review reports it, but it never blocks and is fixed only if you ask.
 
 On an existing codebase, a missing SPEC.md or ARCHITECTURE.md is first reverse-engineered from the code. On a new project, the plan proposes the contract and step 3 creates SPEC from it.
 
