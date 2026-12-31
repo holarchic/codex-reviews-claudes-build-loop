@@ -1,5 +1,33 @@
 # Notes
 
+## 2026-12-31 — 0.3.0: full builds run unattended
+
+David's decision. Full mode stops only for a question whose answer would change the plan's structure. The rest go ahead on stated defaults, listed at landing. Changing an existing module the task needs no longer stops to ask.
+
+**Reason:** a build started in the cloud with nobody there would wait on its first question.
+
+**Tested** by two fresh agents given no hint about questions. A new project (plan, then build) landed on five defaults, and a vague task on existing code landed on four. Both cleared the plan and phase reviews at round 2. They ran the text before its later fixes to stopping and resuming, which no live run has exercised.
+
+## 2026-12-31 — 0.3.0: two full review rounds, then only reds block
+
+David's decision. Rounds 1–2 clear every red and yellow. From round 3 only a red blocks, and open yellows are listed. A red open at round 6 pauses and notifies, as does the same red surviving three fix attempts.
+
+**Reason:** in the eval's v1 replay, defects avoided rose 17 points after the first round of fixes and 24 after the second, then stayed there through the fourth. Only 6 builds got past round 2, and those tests can't see design quality.
+
+**Rejected:** an allowance that loosened at rounds 5 and 10 and paused at 15. It paid for rounds the replay shows adding nothing.
+
+## 2026-12-31 — 0.3.0: pre-existing problems never block (T-004)
+
+David's decision. Problems the phase neither introduced nor made worse are reported apart, never count, and are fixed only on request. The evidence is in the T-004 entries below.
+
+**Tested:** a fresh agent added a feature to a small module with old faults seeded in it. Phase review ended at round 3 with one yellow listed. The same four old MEDIUM problems came up every round; none blocked and none was touched.
+
+## 2026-12-31 — 0.3.0: known gaps left open
+
+- `skills/codex-review/SKILL.md` § Prompt assembly, sections 0 and 2: nothing says how a second round of a standalone `--commit` or `--uncommitted` review includes the fixes. The build loop's phase review uses `--base` with a fixed SHA and is not affected.
+- `git show <sha>` in the Modes table prints no patch for some merge commits. This predates 0.3.0.
+- `skills/build-loop/SKILL.md` § Open questions, three rare cases: a question that interrupts step 1 resumes at step 2; an unrelated late answer during a paused review doesn't say the pause wins; and "fix attempts carry on" omits that a red sent back after three attempts starts again at zero.
+
 ## 2026-12-31 — AGENTS, SPEC, TASKS and NOTES moved into Git
 
 David's decision, so that every repository carries its own state. The files take one fixed shape each: AGENTS.md holds rules, commands and pointers; TASKS.md opens with a status that is overwritten; NOTES.md entries stay under 120 words. The "Now" block in TASKS.md is gone, because it repeated the task list.

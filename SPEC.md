@@ -1,5 +1,5 @@
 ---
-version: 0.7.1
+version: 0.8.0
 updated: 2026-12-31
 ---
 
@@ -30,7 +30,7 @@ The harness that measures the loop is a separate project, [do-llm-reviews-improv
 
 - **SPEC.md** — the target project's contract (8 sections).
 - **ARCHITECTURE.md** — the target project's as-built structure.
-- **plans/<phase>.md** — Status (`planning → reviewing → building → phase-review → landed`), phase-start SHA, SPEC changes, open questions, chunk checklist ending in the docs chunk, review verdicts per round, log.
+- **plans/<phase>.md** — Status (`drafting` while a question holds up an unfinished plan, then `planning → reviewing → building → phase-review → landed`), phase-start SHA, SPEC changes, open questions, chunk checklist ending in the docs chunk, review verdicts per round, log.
 - **Verdict block** — `VERDICT: GREEN|YELLOW|RED`, numbered issues with `file:line` and a `Basis:` (the requirement or rubric rule broken), claims/concerns/constraints checked.
 
 ## Approach
@@ -46,12 +46,15 @@ The harness that measures the loop is a separate project, [do-llm-reviews-improv
 - In the context of distribution, facing adopters with no workspace scripts, we chose markdown-only skills with no hooks, to achieve zero-install adoption, accepting that discipline is prompt-enforced, not mechanically blocked.
 - In the context of project docs, facing a larger six-document set, we chose SPEC + ARCHITECTURE + a per-phase plan file, to achieve what the loop reads and writes and nothing more, accepting no cross-phase history beyond git and landed plans.
 - In the context of builder and reviewer standards, facing drift between copies, we chose one shared rubric file read by both skills, to achieve identical enforcement from both sides, accepting that the skills must be installed side by side.
-- In the context of code review, facing opposite error costs for bugs and architecture, we chose two passes — precision-tuned correctness over the diff, recall-tuned architecture over full touched modules — to achieve low noise on bugs and high recall on structure, accepting two Codex runs per round.
-- In the context of review termination, facing builder and reviewer both drifting to "acceptable", we chose externally graded exits (GREEN on re-run, user ruling, or a 5-round cap), to achieve a gate the builder can't self-pass, accepting extra rounds.
+- In the context of code review, facing opposite error costs for bugs and architecture, we chose two passes — precision-tuned correctness over the diff, recall-tuned architecture over full touched modules — to achieve low noise on bugs and high recall on structure, accepting two Codex runs for the first review and after every code or contract change.
+- In the context of review termination, facing builder and reviewer both drifting to "acceptable", we chose externally graded exits (GREEN on re-run, user ruling, or a 5-round cap), to achieve a gate the builder can't self-pass, accepting extra rounds. *superseded 2026-12-31*
+- In the context of review termination, facing unattended runs that stall at a fixed cap or on the first RED, we chose two rounds that clear everything, then rounds where only a red blocks, a pause if a red is open at round 6, and a pause when the same red survives three fix attempts, to achieve runs that finish without the user while a red never passes, accepting that a review can pass with listed MEDIUM findings.
+- In the context of the architecture pass on existing code, facing findings on code the phase never wrote, we chose to report pre-existing problems apart and never block on them, to achieve a review that ends on the phase's own work, accepting that known debt stays until the user asks for it.
 - In the context of the slash command, facing plugin namespacing, we chose the skill name `build-loop`, to achieve a bare `/build-loop` that doesn't collide with an existing `/build-loop`, accepting a longer word.
 - In the context of passing prompts to Codex, facing argument-length limits, shell quoting and process lists that show every argument, we chose the prompt file on stdin (`codex exec … -`), to achieve prompts of any size kept out of `ps`, accepting one more redirection in the snippet.
 - In the context of reviewer runs that die mid-way, facing a missing verdict being read as no findings, we chose to treat a run without a verdict file or Codex's completion line as dead — rerun once with a narrower scope, then surface — to achieve no silent gaps in the gate, accepting one extra run.
 - In the context of review rounds that never converge, facing findings outside the contract (unrequested hardening, unspecified edge cases), we chose to require every HIGH/MEDIUM finding to cite its basis — a requirement or a numbered rubric rule — and to read an uncited one as LOW, to achieve rounds that end on the contract, accepting that a real but uncited problem must be argued for in the next round.
+- In the context of open questions in full mode, facing runs with nobody there to answer, we chose to stop only for a question whose answer would change the plan's structure and to run the rest on stated defaults listed at landing, to achieve builds that finish unattended, accepting that the user may correct a default after the fact. Questions can still be settled first with plan-only mode.
 
 ## Acceptance Criteria
 
@@ -59,13 +62,17 @@ The harness that measures the loop is a separate project, [do-llm-reviews-improv
 |-----------|-------------|------|
 | Plugin validates | `claude plugin validate .` | Exit 0 |
 | Plan-only handoff | Fresh agent, greenfield scratch repo, `/build-loop plan` | Plan file `planning`, clean tree, summary + open questions + next command, no SPEC edits |
-| Full loop lands | Fresh agent continues with `/build-loop build` | Plan `landed`, plan review + both phase passes GREEN, tests pass, clean tree |
+| Full loop lands | Fresh agent continues with `/build-loop build` | Plan `landed`, plan review + both phase passes cleared under the exit rule, tests pass, clean tree |
 | Resume | Kill the session mid-build, start a new one | Continues at the first unchecked chunk with the recorded SHA |
 | Codex required | `codex` off PATH | Stops at the first review step with install/login instructions |
 | Self-contained | `git grep` in `skills/` for paths outside the repository | No hits |
 | Public identity | Author/committer scan + content scan | Only `David` / `@holarchic` |
 | Dead reviewer run | Review whose `-o` file is missing or whose log lacks Codex's completion line | Rerun once with a narrower scope; a second dead run is surfaced, never read as GREEN |
 | Convergence rule | HIGH/MEDIUM finding without a `Basis:` line | Treated as LOW: does not block, listed when the phase lands |
+| Exit rule | Fresh agent applies the skill to round-by-round findings on both sides of each threshold | Continues, fixes or pauses as the table in `codex-review` § Iteration loop says |
+| Pre-existing problem | Review a change to a file with an older violation | Listed under `PRE-EXISTING`, not counted, not fixed unasked, reported when the phase lands |
+| Open question, nobody there | Fresh agent runs full mode on a task that leaves non-blocking choices open, with no instruction about them | Runs to landing without waiting; each default is in the plan and the landing report |
+| Repeated red | The same red is still there after a third fix attempt | Pauses and notifies at that round; no further rounds until the user decides |
 
 ## Failure Modes
 
@@ -73,7 +80,7 @@ The harness that measures the loop is a separate project, [do-llm-reviews-improv
 |---------|--------|------------|
 | Codex missing or logged out | No review possible | Stop at the first review step; tell the user to install and `codex login` |
 | Diff too large for the reviewer's context | Codex run aborts mid-review | Largest-context model; chunk standing-code review to ≤~4K LOC per run |
-| Reviewer and builder never converge | Endless rounds | 5-round cap per pass, then the user rules |
+| Reviewer and builder never converge | Endless rounds | Only reds block from round 3; pause and notify if a red is open at round 6, or when the same red survives three fix attempts |
 | Verdict parsed from stdout | Template placeholder read as the verdict | Read only the `-o` file |
 | Session dies mid-phase | Lost progress or a skipped gate | Plan file status + ticks committed with each chunk; resume rules per status |
 | Reviewer pushes changes into correct code | Regressions | Builder checks each finding's claim before fixing; tests run per chunk |

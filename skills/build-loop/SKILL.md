@@ -6,9 +6,9 @@ description: "Structured, spec-first code building + Code Architecture rules. Tw
 Spec-first: never land code without updating SPEC.md.
 Docs before review: ARCHITECTURE and SPEC are current before the phase review grades them.
 The plan file is the phase's working record — SHA, chunks, verdicts, dead ends.
-Plan and phase reviews are externally graded — editing in response is not "addressed" until a re-review says GREEN.
+Plan and phase reviews are externally graded — editing in response is not "addressed" until a re-review clears it under the codex-review exit rule.
 Codex CLI is the required reviewer — if it is missing or logged out, stop at the first review step and tell the user; never self-review.
-Three strikes then surface — don't loop on cascading failures.
+Three strikes on a failing chunk, then surface — don't loop on cascading failures. Reviews follow their own exit rule.
 
 # Build
 
@@ -66,14 +66,21 @@ Two permanent docs and one working file per phase. **SPEC is design intent; ARCH
 Never overwrite an existing doc; if one exists under another name (`docs/design.md` acting as SPEC), ask before creating a second. No `.gitignore` covering the language's build artifacts (`__pycache__/`, `.venv/`, `target/`, `node_modules/`)? Add one in the first commit that writes code.
 
 **Resume.** After resolving the mode, check `plans/` for a plan whose `Status:` is not `landed` — the phase in flight. Never start a second one.
-- **Plan-only mode:** revise that plan within steps 1–2. Capture no SHA. If the revision changes anything, set `Status: planning` — the earlier approval no longer covers it, so the next full run re-enters at step 3 (SPEC, then a fresh plan review) and resumes building at the first unchecked chunk. The recorded SHA stays; ticks stay only on chunks the revision didn't touch. Un-tick every chunk whose requirements changed, and the docs chunk whenever the revision changes implementation or a durable decision.
-- **Full mode:** continue from its status — `planning`: capture the SHA (step 0) if none is recorded, then step 3 · `reviewing`: the step-5 loop, round count from `## Reviews` · `building`: the first unchecked chunk; all checked → step 7 · `phase-review`: the step-7 loop, round count from `## Reviews`.
+- **Plan-only mode:** revise that plan within steps 1–2. Capture no SHA. If the revision changes anything, set `Status: planning` — the earlier approval no longer covers it, so the next full run re-enters at step 3 (SPEC, then a fresh plan review counted from round 1) and resumes building at the first unchecked chunk. The recorded SHA stays; ticks stay only on chunks the revision didn't touch. Un-tick every chunk whose requirements changed, and the docs chunk whenever the revision changes implementation or a durable decision.
+- **Full mode:** continue from its status — `drafting`: finish step 2, then set `planning` · `planning`: capture the SHA (step 0) if none is recorded, then step 3 · `reviewing`: the step-5 loop, round count from `## Reviews` · `building`: the first unchecked chunk; all checked → step 7 · `phase-review`: the step-7 loop, round count from `## Reviews`. First check the `## Log`: an unanswered blocking question keeps the phase stopped until the user answers it, whatever the status. A review the `## Log` records as paused stays paused until the user decides on its open findings (codex-review § Iteration loop, After a pause).
 
 **Full mode requires a resolvable HEAD** — the phase review diffs against the step-0 SHA. If `git rev-parse HEAD` fails (not a repo, or a repo with no commits), plan-only mode proceeds without commits; full mode stops and asks the user to initialise the repo and make a baseline commit that includes SPEC and ARCHITECTURE. Don't do either unasked.
 
-**Open questions.** A question is blocking when its answer would change the plan's structure or chunks — ask it now. Questions the plan can proceed on go in the plan's `## Open questions`, each with the default the plan assumes — never decided silently. Plan-only mode ends by presenting them; full mode asks any still open before step 5, and surfaces any that arise mid-build at landing.
+**Open questions.** A question is blocking when its answer would change the plan's structure or chunks. When unsure, treat it as blocking.
+- **Blocking:** ask it now and wait. In full mode, first save the plan file as far as it goes — phase-start SHA, `Status: drafting` if step 2 isn't finished, and in `## Log` the unanswered question and the step it interrupted — commit it, and notify the user as for a paused review.
+- **Not blocking:** put it in the plan's `## Open questions` with the default the plan assumes — never decided silently. Plan-only mode ends by presenting these. Full mode never waits on them: before step 5 it shows them with their defaults and carries on. One that arises later is added the same way.
+- **When an answer arrives,** record it in the `## Log`. An answer that matches the default changes nothing. Otherwise:
+  - Full build in flight: revise the plan, un-tick chunks as plan-only mode does under Resume, keep the SHA, set the status, and re-enter — at step 2 with `Status: drafting` if the plan was unfinished, otherwise at step 3 with `Status: planning` and a plan review that starts fresh from round 1.
+  - Plan-only mode: revise the plan within steps 1–2 and stop.
+  - Phase already landed: it is new work, not a reopened phase.
+  - It answers a paused review: follow "After a pause" in the codex-review skill instead; round numbers and fix attempts carry on.
 
-**Commits.** Separate commits for: the doc check (`docs:`); the step-3 SPEC update, with any step-0–4 plan edits (`spec:`); each round of plan-review edits, SPEC edits included (`plan: review rN`). Each chunk is one commit with its plan tick; each round of phase-review fixes is one commit. A status change or a no-edit verdict rides with the next commit — never a commit just for that. Message prefixes beyond these are the project's own convention.
+**Commits.** Separate commits for: the doc check (`docs:`); the step-3 SPEC update, with any step-0–4 plan edits (`spec:`); each round of plan-review edits, SPEC edits included (`plan: review rN`). Each chunk is one commit with its plan tick; each round of phase-review fixes is one commit. A status change or a no-edit verdict rides with the next commit — never a commit just for that, except when a review pauses or a blocking question stops the work. Message prefixes beyond these are the project's own convention.
 
 ## Build Loop (capability-level)
 
@@ -84,7 +91,7 @@ For each new capability, behaviour change, or structural edit:
 2. **Plan** — write `plans/<phase>.md` (kebab-case phase name) from `templates/PLAN.template.md` with `Status: planning`: goal, non-goals, approach, the `## SPEC changes` it needs, draft chunks ending with the docs chunk, open questions. Plan-only mode commits it (`plan: <phase>`) if HEAD resolves, then stops and gives the user a short summary, the open questions with their assumed defaults, and the next command (`/build-loop build`).
 3. **Update SPEC** — write the plan's `## SPEC changes` into SPEC: a Y-statement in `## Decisions`, `## Acceptance Criteria`, `## Failure Modes` if relevant. Bump the SPEC version (patch/minor/major) once per phase, here; later edits in the same phase keep it. Then reduce `## SPEC changes` in the plan to a pointer to the SPEC version, so the two never drift.
 4. **Final plan** — re-plan against the updated spec and finalise the chunk checklist. Collapses into a no-op when step 3 wrote exactly what the plan proposed.
-5. **Plan review** — set `Status: reviewing`. **MUST invoke the `codex-review` skill in plan mode on the plan file.** Resolve YELLOW/RED to GREEN before step 6. **"Address" ≠ "edited the plan"** — it means a re-review returned GREEN, or a disagreement / round-5 cap was surfaced to the user for adjudication (the three loop exits in the codex-review skill). Proceeding on an un-re-reviewed YELLOW — "edits applied, so resolved" — is a process violation; the verdict is externally graded for exactly this reason. A HIGH or MEDIUM finding without a `Basis:` (the requirement or rubric rule it breaks) counts as LOW and doesn't block. Record each round's verdict, and any user ruling on a disagreement, in the plan's `## Reviews` as it happens.
+5. **Plan review** — set `Status: reviewing`. **MUST invoke the `codex-review` skill in plan mode on the plan file.** Loop until the exit rule in the codex-review skill (§ Iteration loop) says continue, or it pauses for the user. **"Address" ≠ "edited the plan"** — it means a re-review cleared the plan. Proceeding on un-re-reviewed edits — "edits applied, so resolved" — is a process violation; the verdict is externally graded for exactly this reason. A HIGH or MEDIUM finding without a `Basis:` (the requirement or rubric rule it breaks) counts as LOW and doesn't block; the problem behind a RED verdict counts as a red with or without one. Record each round's verdict and open red and yellow counts, any yellows left open, and any user ruling on a disagreement, in the plan's `## Reviews` as it happens.
 
    **Skip ONLY when ALL of these hold** (state each explicitly, don't judge implicitly):
    - No Y-statement Decision added in step 3, AND
@@ -98,19 +105,19 @@ For each new capability, behaviour change, or structural edit:
 6. **Build** — set `Status: building`; execute the plan via the inner increment loop below. A decision made mid-build, or a user ruling, goes into the plan's `## Log` when it happens. **The plan's last chunk is always the docs chunk** — it brings the docs up to date before review, so the phase review grades them rather than a stale copy, and like any chunk it is committed and ticked, so resume never skips it:
    a. **ARCHITECTURE.md** — module surface (new files, types, wiring), present tense, by subsystem. No history or status — it grows without bound and goes stale. At most one `updated:` line.
    b. **Promote from the plan file** — a Log item that changes the contract (a mid-build decision, a user ruling) goes into SPEC: a Y-statement if it's a real choice between options, otherwise the relevant section (User Interface, Acceptance Criteria). A dead end worth remembering becomes a SPEC Failure Mode. Everything else stays in the plan file.
-7. **Phase review** — set `Status: phase-review`. **MUST invoke the `codex-review` skill with `--base <phase-start-sha>`.** **NO SKIP CONDITIONS.** It runs **two passes** (correctness over the diff, architecture over the full touched modules) and returns two verdicts. Resolve YELLOW/RED on **both** to GREEN before step 8, with the same externally-graded exits as step 5; record each pass's verdict per round in `## Reviews`. A review fix is a direct edit + verify + commit, not a new loop — but if it adds contract (a new output rule, a new failure behaviour), the same commit adds the SPEC Y-statement or criterion and keeps ARCHITECTURE current. A durable user ruling made during review (accepting a tradeoff, overruling a finding) is committed to SPEC as a Y-statement before leaving step 7 — even when no code changes — and, being a contract change, re-runs both passes. The re-run grades the SPEC entry; it can't reopen the ruling itself. **The architecture pass is the highest-leverage thing this loop does** — a missed bug is a point failure that resurfaces via tests or production; a missed architectural decision is a *rate* failure that taxes every future change. An architecture finding is blocking **even with no failing test** — "nothing is broken yet" is not a dismissal; dismiss only with a substantive structural counter-argument surfaced to the user.
+7. **Phase review** — set `Status: phase-review`. **MUST invoke the `codex-review` skill with `--base <phase-start-sha>`.** **NO SKIP CONDITIONS.** It runs **two passes** (correctness over the diff, architecture over the full touched modules) and returns two verdicts. Loop until the same exit rule, read over **both** passes together, says continue; record each pass's verdict and the open red and yellow counts per round in `## Reviews`. A review fix is a direct edit + verify + commit, not a new loop — but if it adds contract (a new output rule, a new failure behaviour), the same commit adds the SPEC Y-statement or criterion and keeps ARCHITECTURE current. A durable user ruling made during review (accepting a tradeoff, overruling a finding) is committed to SPEC as a Y-statement before leaving step 7 — even when no code changes — and, being a contract change, re-runs both passes. The re-run grades the SPEC entry; it can't reopen the ruling itself. **The architecture pass is the highest-leverage thing this loop does** — a missed bug is a point failure that resurfaces via tests or production; a missed architectural decision is a *rate* failure that taxes every future change. **Pre-existing problems go to the user, not into the phase:** list what the reviewer reports under `PRE-EXISTING`, once checked as the codex-review skill says, and fix one only when the user asks. One the phase caused counts and is fixed like any other finding. An architecture finding the phase caused counts **even with no failing test** — "nothing is broken yet" is not a push-back; give a substantive structural counter-argument and list it for the user.
 8. **Land the phase**:
-   a. **Coherence pass** — re-read SPEC, ARCHITECTURE, the plan and the diff together: does the as-built match the contract? Does any doc describe something that no longer exists? Fixes here are limited to plan prose; an edit to code, SPEC or ARCHITECTURE after the final GREEN goes back to step 7.
+   a. **Coherence pass** — re-read SPEC, ARCHITECTURE, the plan and the diff together: does the as-built match the contract? Does any doc describe something that no longer exists? Fixes here are limited to plan prose; an edit to code, SPEC or ARCHITECTURE after the last review goes back to step 7.
    b. **Close the plan** — set `Status: landed`, commit it.
    c. **Git tree clean** — `git status --short` empty.
-   d. **Report** — what landed, the review verdicts, LOW notes left unfixed, and any open questions that arose mid-build.
+   d. **Report** — what landed, the review verdicts, yellows left open (each with its `file:line`), pre-existing problems found, LOW notes left unfixed, and every default used for an open question, answered since or not, with any correction.
 
    Pre-completion checklist (state it before claiming complete; `[⊘]` is a violation, not a valid mark):
    - [ ] SPEC.md Y-statement Decision added (step 3)
    - [ ] SPEC.md Failure-Mode rows added if applicable (step 3)
-   - [ ] **Plan review GREEN (or issues addressed via a re-review) — step 5.** `[⊘]` only if ALL 5 skip conditions were met AND stated.
+   - [ ] **Plan review cleared under the exit rule — step 5.** `[⊘]` only if ALL 5 skip conditions were met AND stated.
    - [ ] Docs chunk committed — ARCHITECTURE.md updated, durable plan-file content promoted to SPEC — before the phase review (step 6)
-   - [ ] **Phase review `--base <phase-start-sha>` — BOTH passes GREEN (or addressed).** `[⊘]` is NEVER valid.
+   - [ ] **Phase review `--base <phase-start-sha>` — both passes cleared under the exit rule.** `[⊘]` is NEVER valid.
    - [ ] Plan file `Status: landed`
    - [ ] Git tree clean
 
@@ -140,7 +147,8 @@ Applies to every chunk, before code.
 - Present multiple interpretations when they exist. Never pick silently.
 - If a simpler approach exists, say so. Push back when the user is wrong — say "X is wrong because Y", not "have you considered".
 - If something is unclear, stop. Name what's confusing. Ask.
-- **If you can name a gap, you may not fill it.** A gap you noticed ("the user didn't say whether…") is a question, not a licence to pick.
+- **If you can name a gap, you may not fill it.** A gap you noticed ("the user didn't say whether…") is a question, not a licence to pick silently.
+- In the Build Loop, the Open questions rule under Docs governs all of this: a blocking question stops the work, and any other goes ahead on a recorded default.
 - Explain an unfamiliar concept before asking the user to choose between options that depend on it.
 
 ### Simplicity First
@@ -186,7 +194,7 @@ The high-leverage subset of the Code Architecture rules, always in context. **Fu
 - **No changelogs or provenance in code or docs** ("formerly", "changed in", "per plan", "as of"). State what IS. History → plan files / git.
 - **Stringification only at the presentation boundary** (render, format, serialize, log adapter). No prints scattered through business logic.
 - **Never flatten typed data into positional arrays or lists of strings.** Identify fields by name; sort/filter/compare by named field, never `row[3]`.
-- **Adding a new module means adding a file.** If the change requires modifying an existing module, stop and ask.
+- **Adding a new module means adding a file,** not rewiring existing ones. When the task needs an existing module changed, change it without stopping to ask; the plan names the file and the reason. An edit the plan didn't name goes in its `## Log` with the reason.
 - **Define errors out of existence where possible** (delete-if-exists; clamping over throwing). When unavoidable, errors are explicit typed values.
 - **A module's interface is simpler than its implementation.** Pull complexity downward. Pass-through methods signal a layer to remove.
 - **Audit call-site completeness by symbol, not by name.** A grep for the name misses aliased imports, superstring matches, method calls and raw SQL. Grep the bound usage (`.post(`, `INSERT INTO`) and enumerate aliases before calling a refactor complete. The same sweep covers docs: when a decision or data shape changes, fix every reference in SPEC/plans in one pass.
@@ -209,6 +217,8 @@ The high-leverage subset of the Code Architecture rules, always in context. **Fu
 - **Synced folders (Dropbox, iCloud, OneDrive) fork files mid-edit.** A success return isn't proof the write survived — after an edit burst, look for `conflicted copy` files and grep that each edit landed. Exclude `.venv/`, `target/`, `node_modules/` and large `data/` from sync.
 
 ## Recovery
+
+For builds, tests and tools. Review findings follow the exit rule in the codex-review skill instead.
 
 - First failure: fix and retry.
 - Second failure: change approach.
@@ -237,4 +247,4 @@ Reversibility decides who acts: if git can undo it, act and say how to undo it; 
 
 ---
 
-Spec first. Plan file per phase. Build atomic. Docs current before review. Externally reviewed plan and phase. Three strikes then surface.
+Spec first. Plan file per phase. Build atomic. Docs current before review. Externally reviewed plan and phase. Three strikes on a chunk, then surface.
