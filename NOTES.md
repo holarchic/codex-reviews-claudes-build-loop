@@ -2,24 +2,30 @@
 
 ## 2026-12-31 — AGENTS, SPEC, TASKS and NOTES moved into Git
 
-David's decision, so that every repository carries its own state.
+David's decision, so that every repository carries its own state. The files take one fixed shape each: AGENTS.md holds rules, commands and pointers; TASKS.md opens with a status that is overwritten; NOTES.md entries stay under 120 words. The "Now" block in TASKS.md is gone, because it repeated the task list.
 
 ## 2026-11-12 — T-004 raised to P1
 
 As shipped, the architecture pass audits standing code and blocks on it. Someone running the loop on existing code has no standing ruling to leave pre-existing findings alone. T-005 stays P2. No skill was edited here.
 
-## 2026-11-11 — T-004 and T-005 added from the eval's v1 records (architecture pass scope and re-runs)
+## 2026-11-11 — T-004 and T-005 added: what each changes
 
-No skill was edited here.
-
-- **Evidence** (`eval/results/replay-addendum.md` in [do-llm-reviews-improve-code](https://github.com/holarchic/do-llm-reviews-improve-code)):
-  - Run with no human, the architecture pass blocked in 51 of 51 reviews and raised as many findings in round 5 as in round 1 (a median of 8, then 7).
-  - 243 of 384 of its HIGH or MEDIUM findings (63%) cite a line the build never wrote. In the first review of a feature phase 77% are on the build's own lines; on a small change to large modules, 12%.
-  - Each fix touches more modules, and the pass reads every touched module in full, so its scope grows round by round.
-  - Two of four defect gains came in rounds where only this pass blocked, so it earns its place.
-- **The gap between the text and the practice.** The operator's loop ends in a couple of rounds because Claude triages: pre-existing findings go to the operator and are fixed only on request. That comes from Surgical Changes and the operator's ruling. `codex-review` says the opposite: an architecture finding blocks, and only the user dismisses it. An outside user gets the written rule.
 - **T-004:** block only on what the phase wrote; list the rest. It writes the operator's practice into both skills.
-- **T-005:** after fixes, verify what was done about the earlier architecture findings rather than run the whole checklist again. The evidence is weaker here: the flat finding count comes from a harness with no triage and no `## Previous round` section. Its chunk .3 is a trial on one real phase.
+- **T-005:** after fixes, verify what was done about the earlier architecture findings rather than run the whole checklist again. The evidence is weaker here: the flat finding count comes from a harness with no triage and no `## Previous round` section. Its step .3 is a trial on one real phase.
+
+No skill was edited here. The two entries below give the reasons.
+
+## 2026-11-11 — Why T-004: the skill text and the practice disagree
+
+The operator's loop ends in a couple of rounds because Claude triages: pre-existing findings go to the operator and are fixed only on request. That comes from Surgical Changes and the operator's ruling. `codex-review` says the opposite: an architecture finding blocks, and only the user dismisses it. An outside user gets the written rule. The pass itself stays: two of four defect gains came in rounds where only this pass blocked, so it earns its place.
+
+## 2026-11-11 — Evidence for T-004 and T-005 from the eval's v1 records
+
+From `eval/results/replay-addendum.md` in [do-llm-reviews-improve-code](https://github.com/holarchic/do-llm-reviews-improve-code):
+
+- Run with no human, the architecture pass blocked in 51 of 51 reviews and raised as many findings in round 5 as in round 1 (a median of 8, then 7).
+- 243 of 384 of its HIGH or MEDIUM findings (63%) cite a line the build never wrote. In the first review of a feature phase 77% are on the build's own lines; on a small change to large modules, 12%.
+- Each fix touches more modules, and the pass reads every touched module in full, so its scope grows round by round.
 
 ## 2026-10-31 — 0.2.1: `eval/` extracted to its own repo; this repo is the plugin only from here
 
