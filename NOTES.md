@@ -1,5 +1,11 @@
 # Notes
 
+## 2027-01-01 — The repository's checks run on GitHub
+
+Nightly run. `.github/workflows/ci.yml` runs the two commands AGENTS.md lists that need no login: `claude plugin validate .` on a pinned Claude Code, and the self-contained check on `skills/`. Each was broken on purpose and failed: an invalid `plugin.json`, and a `/Users/` path in a skill.
+
+**Not covered:** `validate` still passes when a skill's front matter is broken YAML. The end-to-end test needs Claude Code and Codex logged in, so it stays manual.
+
 ## 2026-12-31 — 0.3.0: full builds run unattended
 
 David's decision. Full mode stops only for a question whose answer would change the plan's structure. The rest go ahead on stated defaults, listed at landing. Changing an existing module the task needs no longer stops to ask.

@@ -1,6 +1,6 @@
-## Status — 2026-12-31
+## Status — 2027-01-01
 
-Version 0.3.0: shorter review loop, pre-existing problems never block (T-004), full builds run unattended. T-004.3, the locally installed copies, is next. Nothing is blocked.
+Version 0.3.0 works: a shorter review loop, pre-existing problems never block, full builds run unattended. GitHub now checks every pull request: the manifests validate and the skills stay self-contained. T-004.3, the locally installed copies, is next; it needs David's machine.
 
 ## Tasks
 
