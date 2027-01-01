@@ -1,0 +1,27 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Needs no login: validate only reads the manifests and skills.
+      - name: Plugin validates
+        run: npx -y @anthropic-ai/claude-code@2.1.358 plugin validate .
+
+      # git grep exits 1 for "no hits"; any other exit is a hit or a broken check.
+      - name: Skills are self-contained
+        run: |
+          status=0
+          git grep -n -i -E '/Users/|/home/' -- skills/ || status=$?
+          test "$status" -eq 1
